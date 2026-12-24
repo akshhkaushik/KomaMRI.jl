@@ -1,0 +1,51 @@
+name: Verify tutorial
+on:
+  push:
+    branches: [verify/lit-12]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+env:
+  JULIA_NUM_THREADS: auto
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Documentation dev environment setup
+        run: |
+          julia --project=docs -e '
+            using Pkg
+            Pkg.develop([
+                PackageSpec(path=pwd(), subdir="."),
+                PackageSpec(path=pwd(), subdir="KomaMRIBase"),
+                PackageSpec(path=pwd(), subdir="KomaMRICore"),
+                PackageSpec(path=pwd(), subdir="KomaMRIFiles"),
+                PackageSpec(path=pwd(), subdir="KomaMRIPlots")
+            ])
+            Pkg.instantiate()'
+      - name: Execute lit-12 with Literate
+        run: |
+          julia --project=docs -e '
+            using Literate
+            @time Literate.markdown("examples/3.tutorials/lit-12-T1T2Weighting.jl", "litout";
+                execute=true, name="gen-12-T1T2Weighting")
+            md = joinpath("litout", "gen-12-T1T2Weighting.md")
+            println("MD bytes: ", filesize(md))
+            println("MD lines: ", countlines(md))'
+      - name: Diagnostics
+        run: julia --project=docs diag.jl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lit12-out
+          path: litout/
